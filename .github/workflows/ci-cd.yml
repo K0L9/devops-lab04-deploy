@@ -32,7 +32,7 @@ jobs:
     name: Lint + build obrazu
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Lint (ruff)
         run: pipx run ruff==0.17.7 check app tests   # reguły w ruff.toml
@@ -46,7 +46,7 @@ jobs:
       - name: Zapis obrazów jako artefakt
         run: docker save lab04-app:$APP_VERSION lab04-app:test | gzip > image.tar.gz
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: docker-image
           path: image.tar.gz
@@ -58,7 +58,7 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with: { name: docker-image }
       - run: docker load -i image.tar.gz
       - name: pytest tests/unit
@@ -66,7 +66,7 @@ jobs:
           mkdir -p reports && chmod 777 reports
           docker run --rm -v "$PWD/reports:/srv/reports" lab04-app:test \
             pytest -v tests/unit --junitxml=/srv/reports/unit.xml
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with: { name: unit-report, path: reports/ }
 
@@ -75,8 +75,8 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
         with: { name: docker-image }
       - run: docker load -i image.tar.gz
       - name: Plik .env z jednorazowym hasłem
@@ -94,7 +94,7 @@ jobs:
       - name: Sprzątanie
         if: always()
         run: docker compose --profile test down -v
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with: { name: integration-report, path: reports/ }
 
@@ -113,8 +113,8 @@ jobs:
     outputs:
       color: ${{ steps.deploy.outputs.active_color }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
         with: { name: docker-image }
       - name: docker load
         run: docker load -i image.tar.gz
@@ -150,7 +150,7 @@ jobs:
     env:
       KCTX: kind-lab04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: kind w PATH (instalacja winget)
         run: '"$env:LOCALAPPDATA\Microsoft\WinGet\Links" | Out-File -Append -Encoding utf8 $env:GITHUB_PATH'
       - name: Klaster kind (tworzony, jeśli nie istnieje)
