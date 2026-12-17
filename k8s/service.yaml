@@ -1,0 +1,13 @@
+# Service typu NodePort – dostęp z hosta: http://localhost:8085 (mapowanie w kind-config.yaml)
+apiVersion: v1
+kind: Service
+metadata:
+  name: app
+  namespace: lab04
+spec:
+  type: NodePort
+  selector: { app: lab04-app }
+  ports:
+    - port: 80
+      targetPort: 5000
+      nodePort: 30080

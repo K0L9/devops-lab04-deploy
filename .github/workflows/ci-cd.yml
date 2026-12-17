@@ -1,0 +1,231 @@
+# =====================================================================
+#  Pipeline CI/CD – Lab04 (automatyzacja deploymentu)
+#
+#   lint+build ──┬── unit-tests ────────┬── deploy-test (blue-green, Docker) ── deploy-k8s (rolling update, kind)
+#                └── integration-tests ─┘                                                     │
+#   notify (zawsze na końcu): podsumowanie + komentarz w issue "Status wdrożeń" (e-mail) <────┘
+#
+#  Joby build/testy działają na maszynach GitHuba (ubuntu-latest).
+#  Joby deploy działają na self-hosted runnerze na komputerze studenta
+#  (Windows + Docker Desktop) – to jest nasze "środowisko testowe".
+# =====================================================================
+name: CI/CD
+
+on:
+  push:
+    branches: [main, develop]
+    paths-ignore: ["**.md", "screenshots/**", "sprawozdanie/**"]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:            # ręczne uruchomienie z zakładki Actions
+
+permissions:
+  contents: read
+
+env:
+  # wersja obrazu = 1.0.<numer przebiegu pipeline>, np. 1.0.7
+  APP_VERSION: 1.0.${{ github.run_number }}
+
+jobs:
+  # ------------------------------------------------------------------ BUILD
+  build:
+    name: Lint + build obrazu
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Lint (ruff)
+        run: pipx run ruff==0.17.7 check app tests   # reguły w ruff.toml
+
+      - name: Build obrazów (prod + test)
+        run: |
+          docker build --target prod --build-arg APP_VERSION=$APP_VERSION -t lab04-app:$APP_VERSION .
+          docker build --target test --build-arg APP_VERSION=$APP_VERSION -t lab04-app:test .
+          docker images lab04-app
+
+      - name: Zapis obrazów jako artefakt
+        run: docker save lab04-app:$APP_VERSION lab04-app:test | gzip > image.tar.gz
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: docker-image
+          path: image.tar.gz
+          retention-days: 7
+
+  # ------------------------------------------------------------------ TESTY
+  unit-tests:
+    name: Testy jednostkowe
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: docker-image }
+      - run: docker load -i image.tar.gz
+      - name: pytest tests/unit
+        run: |
+          mkdir -p reports && chmod 777 reports
+          docker run --rm -v "$PWD/reports:/srv/reports" lab04-app:test \
+            pytest -v tests/unit --junitxml=/srv/reports/unit.xml
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: unit-report, path: reports/ }
+
+  integration-tests:
+    name: Testy integracyjne (app + PostgreSQL)
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: docker-image }
+      - run: docker load -i image.tar.gz
+      - name: Plik .env z jednorazowym hasłem
+        run: |
+          cp .env.example .env
+          sed -i "s/^POSTGRES_PASSWORD=.*/POSTGRES_PASSWORD=$(openssl rand -hex 16)/" .env
+          sed -i "s/^APP_VERSION=.*/APP_VERSION=$APP_VERSION/" .env
+      - name: docker compose – app + db + kontener testów
+        run: |
+          mkdir -p reports && chmod 777 reports
+          docker compose --profile test run --rm tests
+      - name: Logi aplikacji
+        if: always()
+        run: docker compose logs app db
+      - name: Sprzątanie
+        if: always()
+        run: docker compose --profile test down -v
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: integration-report, path: reports/ }
+
+  # ------------------------------------------------------------------ DEPLOY: Docker (blue-green)
+  deploy-test:
+    name: Deploy – środowisko testowe (blue-green)
+    needs: [unit-tests, integration-tests]
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: [self-hosted, windows, lab04]
+    environment:
+      name: test
+      url: http://localhost:8084
+    concurrency: deploy-test     # nigdy dwa wdrożenia naraz
+    defaults:
+      run: { shell: pwsh }
+    outputs:
+      color: ${{ steps.deploy.outputs.active_color }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: docker-image }
+      - name: docker load
+        run: docker load -i image.tar.gz
+      - name: Blue-green deploy
+        id: deploy
+        env:
+          POSTGRES_PASSWORD: ${{ secrets.TEST_DB_PASSWORD }}
+        run: ./scripts/deploy-bluegreen.ps1 -Tag $env:APP_VERSION
+      - name: Stan środowiska
+        if: always()
+        run: docker compose -p lab04-test ps
+      - name: Podsumowanie
+        run: |
+          $v = Invoke-RestMethod http://localhost:8084/version
+          @"
+          ### Środowisko testowe (Docker, blue-green)
+          | adres | wersja | aktywny kolor | instancja |
+          |---|---|---|---|
+          | http://localhost:8084 | $($v.version) | $($v.color) | $($v.hostname) |
+          "@ | Out-File -Append -Encoding utf8 $env:GITHUB_STEP_SUMMARY
+
+  # ------------------------------------------------------------------ DEPLOY: Kubernetes (rolling update)
+  deploy-k8s:
+    name: Deploy – Kubernetes (kind, rolling update)
+    needs: deploy-test
+    runs-on: [self-hosted, windows, lab04]
+    environment:
+      name: test-k8s
+      url: http://localhost:8085
+    concurrency: deploy-k8s
+    defaults:
+      run: { shell: pwsh }
+    env:
+      KCTX: kind-lab04
+    steps:
+      - uses: actions/checkout@v4
+      - name: kind w PATH (instalacja winget)
+        run: '"$env:LOCALAPPDATA\Microsoft\WinGet\Links" | Out-File -Append -Encoding utf8 $env:GITHUB_PATH'
+      - name: Klaster kind (tworzony, jeśli nie istnieje)
+        run: |
+          $clusters = kind get clusters
+          if ($clusters -notcontains "lab04") { kind create cluster --config k8s/kind-config.yaml --wait 120s }
+          kubectl --context $env:KCTX get nodes
+      - name: Wgranie obrazu do klastra
+        run: kind load docker-image "lab04-app:$env:APP_VERSION" --name lab04
+      - name: Secret z hasłem do bazy (z sekretu GitHub)
+        env:
+          POSTGRES_PASSWORD: ${{ secrets.TEST_DB_PASSWORD }}
+        run: |
+          kubectl --context $env:KCTX apply -f k8s/namespace.yaml
+          kubectl --context $env:KCTX -n lab04 create secret generic db-secret `
+            --from-literal=POSTGRES_PASSWORD=$env:POSTGRES_PASSWORD --dry-run=client -o yaml |
+            kubectl --context $env:KCTX apply -f -
+      - name: kubectl apply -k (nowa wersja obrazu)
+        run: |
+          (Get-Content k8s/kustomization.yaml) -replace 'newTag: .*', "newTag: `"$env:APP_VERSION`"" |
+            Set-Content k8s/kustomization.yaml
+          kubectl --context $env:KCTX apply -k k8s/
+          kubectl --context $env:KCTX -n lab04 annotate deployment/app `
+            kubernetes.io/change-cause="pipeline #${{ github.run_number }} – wersja $env:APP_VERSION" --overwrite
+      - name: Rolling update – oczekiwanie na zakończenie
+        run: |
+          kubectl --context $env:KCTX -n lab04 rollout status deployment/postgres --timeout=120s
+          kubectl --context $env:KCTX -n lab04 rollout status deployment/app --timeout=180s
+      - name: Smoke test (NodePort :8085)
+        run: |
+          $v = Invoke-RestMethod http://localhost:8085/version
+          if ($v.version -ne $env:APP_VERSION) { throw "w klastrze działa $($v.version), oczekiwano $env:APP_VERSION" }
+          kubectl --context $env:KCTX -n lab04 get deploy,pods,svc -o wide
+          "### Kubernetes (kind): wersja $($v.version), pod $($v.hostname)" |
+            Out-File -Append -Encoding utf8 $env:GITHUB_STEP_SUMMARY
+      - name: Automatyczny rollback przy błędzie
+        if: failure()
+        run: |
+          kubectl --context $env:KCTX -n lab04 rollout undo deployment/app
+          kubectl --context $env:KCTX -n lab04 rollout status deployment/app --timeout=120s
+
+  # ------------------------------------------------------------------ POWIADOMIENIA
+  notify:
+    name: Powiadomienie o statusie
+    needs: [build, unit-tests, integration-tests, deploy-test, deploy-k8s]
+    if: always() && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    steps:
+      - name: Podsumowanie + komentarz w issue "Status wdrożeń"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          COMMIT_MSG: ${{ github.event.head_commit.message || 'uruchomienie ręczne' }}
+          RESULTS: |
+            | etap | wynik |
+            |---|---|
+            | build | ${{ needs.build.result }} |
+            | testy jednostkowe | ${{ needs.unit-tests.result }} |
+            | testy integracyjne | ${{ needs.integration-tests.result }} |
+            | deploy – Docker blue-green | ${{ needs.deploy-test.result }} (kolor: ${{ needs.deploy-test.outputs.color || '-' }}) |
+            | deploy – Kubernetes | ${{ needs.deploy-k8s.result }} |
+        run: |
+          if [[ "${{ contains(needs.*.result, 'failure') }}" == "true" ]]; then status="❌ NIEUDANE"; else status="✅ OK"; fi
+          body="$(printf '## %s – wdrożenie %s (%s)\n\nCommit: %s – %s\nAutor: %s\nPrzebieg: %s\n\n%s\n' \
+            "$status" "$APP_VERSION" "${GITHUB_REF_NAME}" "${GITHUB_SHA::7}" \
+            "${COMMIT_MSG%%$'\n'*}" "$GITHUB_ACTOR" \
+            "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" "$RESULTS")"
+          echo "$body" >> "$GITHUB_STEP_SUMMARY"
+          # komentarz w issue -> powiadomienie GitHub + e-mail do obserwujących repozytorium
+          issue=$(gh issue list --state open --search "Status wdrożeń in:title" --json number -q '.[0].number')
+          if [[ -z "$issue" ]]; then
+            issue=$(gh issue create --title "Status wdrożeń" \
+              --body "Automatyczne powiadomienia z pipeline CI/CD (job notify)." | grep -o '[0-9]*$')
+          fi
+          gh issue comment "$issue" --body "$body"
+          [[ "$status" == "✅ OK" ]] || exit 1

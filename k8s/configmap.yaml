@@ -1,0 +1,14 @@
+# Konfiguracja aplikacji (jawna). Hasło do bazy NIE jest tutaj – jest w Secret "db-secret",
+# tworzonym przez pipeline z sekretu GitHub (TEST_DB_PASSWORD).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: app-config
+  namespace: lab04
+data:
+  APP_ENV: "test"
+  APP_COLOR: "k8s"
+  DB_HOST: "postgres"
+  DB_PORT: "5432"
+  POSTGRES_DB: "appdb"
+  POSTGRES_USER: "appuser"

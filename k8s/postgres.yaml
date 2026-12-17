@@ -1,0 +1,43 @@
+# PostgreSQL dla środowiska testowego w klastrze (dane w emptyDir – znikają razem z podem;
+# trwałe wolumeny PV/PVC są tematem Lab7).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: postgres
+  namespace: lab04
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: postgres }
+  template:
+    metadata:
+      labels: { app: postgres }
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:16-alpine
+          ports:
+            - containerPort: 5432
+          envFrom:
+            - configMapRef: { name: app-config }   # POSTGRES_DB, POSTGRES_USER
+            - secretRef: { name: db-secret }       # POSTGRES_PASSWORD
+          readinessProbe:
+            exec:
+              command: ["sh", "-c", "pg_isready -U $POSTGRES_USER -d $POSTGRES_DB"]
+            periodSeconds: 3
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql/data
+      volumes:
+        - name: data
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres          # nazwa DNS w klastrze = DB_HOST w ConfigMap
+  namespace: lab04
+spec:
+  selector: { app: postgres }
+  ports:
+    - port: 5432

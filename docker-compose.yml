@@ -1,0 +1,75 @@
+# =====================================================================
+#  Lab04 – uruchomienie aplikacji z bazą danych (punkt 2 polecenia)
+#    app    – aplikacja Flask (obraz z Dockerfile, etap prod)
+#    db     – PostgreSQL 16 z wolumenem
+#    tests  – kontener z pytest (profil "test") – testy integracyjne app <-> baza
+#  Ten sam plik wykorzystuje pipeline CI w jobie "integration-tests".
+# =====================================================================
+name: lab04
+
+x-db-env: &db-env
+  DB_HOST: db
+  DB_PORT: "5432"
+  POSTGRES_DB: ${POSTGRES_DB:?ustaw POSTGRES_DB w .env}
+  POSTGRES_USER: ${POSTGRES_USER:?ustaw POSTGRES_USER w .env}
+  POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?ustaw POSTGRES_PASSWORD w .env}
+
+services:
+  app:
+    build:
+      context: .
+      target: prod
+      args:
+        APP_VERSION: ${APP_VERSION:-1.0.0}
+    image: lab04-app:${APP_VERSION:-1.0.0}
+    environment:
+      <<: *db-env
+      APP_ENV: ${APP_ENV:-production}
+    ports:
+      - "${APP_PORT:-5000}:5000"
+    depends_on:
+      db:
+        condition: service_healthy     # start dopiero, gdy baza jest gotowa
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://localhost:5000/health', timeout=2).status == 200 else 1)"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
+
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  tests:
+    build:
+      context: .
+      target: test
+      args:
+        APP_VERSION: ${APP_VERSION:-1.0.0}
+    image: lab04-app:test
+    profiles: ["test"]                 # nie startuje przy zwykłym "up"
+    environment:
+      <<: *db-env
+      APP_URL: http://app:5000
+      EXPECTED_VERSION: ${APP_VERSION:-1.0.0}
+      PY_COLORS: "1"
+    command: ["pytest", "-v", "tests/integration", "--junitxml=/srv/reports/integration.xml"]
+    volumes:
+      - ./reports:/srv/reports
+    depends_on:
+      app:
+        condition: service_healthy
+
+volumes:
+  pgdata:

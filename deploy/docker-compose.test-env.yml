@@ -1,0 +1,76 @@
+# =====================================================================
+#  Środowisko TESTOWE z blue-green deployment (uruchamiane przez pipeline
+#  na self-hosted runnerze, projekt compose: lab04-test)
+#
+#     klient :8084 --> nginx --> app-blue  (wersja N)    <- aktywny
+#                            \-> app-green (wersja N+1)  <- nowy, testowany
+#
+#  Skrypt scripts/deploy-bluegreen.ps1 uruchamia nową wersję w nieaktywnym
+#  kolorze, sprawdza /health i dopiero wtedy przełącza nginx.
+# =====================================================================
+name: lab04-test
+
+x-app: &app
+  depends_on:
+    db:
+      condition: service_healthy
+  restart: unless-stopped
+  healthcheck:
+    test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://localhost:5000/health', timeout=2).status == 200 else 1)"]
+    interval: 3s
+    timeout: 3s
+    retries: 10
+    start_period: 3s
+
+x-app-env: &app-env
+  APP_ENV: test
+  DB_HOST: db
+  DB_PORT: "5432"
+  POSTGRES_DB: appdb
+  POSTGRES_USER: appuser
+  POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?brak POSTGRES_PASSWORD (sekret TEST_DB_PASSWORD)}
+
+services:
+  app-blue:
+    <<: *app
+    image: lab04-app:${BLUE_TAG:-none}
+    environment:
+      <<: *app-env
+      APP_COLOR: blue
+
+  app-green:
+    <<: *app
+    image: lab04-app:${GREEN_TAG:-none}
+    environment:
+      <<: *app-env
+      APP_COLOR: green
+
+  nginx:
+    build: ./nginx
+    # tag = skrót plików z deploy/nginx (liczy skrypt deploy) -> obraz budowany i kontener
+    # odtwarzany TYLKO przy zmianie konfiguracji proxy, a nie przy każdym wdrożeniu aplikacji
+    image: lab04-nginx:${NGINX_TAG:-latest}
+    ports:
+      - "8084:80"
+    volumes:
+      - active:/etc/nginx/active      # wybór aktywnego koloru przetrwa restart
+    restart: unless-stopped
+
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: appdb
+      POSTGRES_USER: appuser
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U appuser -d appdb"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  active:

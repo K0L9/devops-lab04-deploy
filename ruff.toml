@@ -1,0 +1,7 @@
+# Konfiguracja lintera ruff (etap "Lint" w pipeline)
+target-version = "py312"
+line-length = 100
+
+[lint]
+# E/W – styl PEP 8, F – błędy (pyflakes: nieużywane importy, niezdefiniowane nazwy), I – kolejność importów
+select = ["E", "W", "F", "I"]

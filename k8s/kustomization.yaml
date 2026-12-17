@@ -1,0 +1,13 @@
+# kubectl apply -k k8s/  – nakłada wszystkie manifesty naraz.
+# Pipeline podmienia newTag na wersję właśnie zbudowanego obrazu.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - namespace.yaml
+  - configmap.yaml
+  - postgres.yaml
+  - deployment.yaml
+  - service.yaml
+images:
+  - name: lab04-app
+    newTag: latest

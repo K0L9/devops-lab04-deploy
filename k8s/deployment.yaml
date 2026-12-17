@@ -1,0 +1,44 @@
+# Aplikacja: 3 repliki, strategia ROLLING UPDATE bez przerwy w działaniu:
+#   maxSurge: 1        – w trakcie aktualizacji może powstać 1 pod ponad liczbę replik,
+#   maxUnavailable: 0  – żaden stary pod nie zostanie usunięty, zanim nowy nie będzie gotowy.
+# Gotowość (readinessProbe) = /health zwraca 200, czyli aplikacja ma połączenie z bazą.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: app
+  namespace: lab04
+  labels: { app: lab04-app }
+spec:
+  replicas: 3
+  revisionHistoryLimit: 5          # historia dla "kubectl rollout undo"
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels: { app: lab04-app }
+  template:
+    metadata:
+      labels: { app: lab04-app }
+    spec:
+      containers:
+        - name: app
+          image: lab04-app:latest  # tag podmieniany przez kustomization.yaml (images:)
+          imagePullPolicy: IfNotPresent   # obraz wgrany do kind przez "kind load"
+          ports:
+            - containerPort: 5000
+          envFrom:
+            - configMapRef: { name: app-config }
+            - secretRef: { name: db-secret }
+          readinessProbe:
+            httpGet: { path: /health, port: 5000 }
+            initialDelaySeconds: 3
+            periodSeconds: 3
+          livenessProbe:
+            httpGet: { path: /health, port: 5000 }
+            initialDelaySeconds: 15
+            periodSeconds: 10
+          resources:
+            requests: { cpu: 50m, memory: 64Mi }
+            limits: { cpu: 500m, memory: 256Mi }

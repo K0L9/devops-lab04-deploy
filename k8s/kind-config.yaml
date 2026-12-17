@@ -1,0 +1,11 @@
+# Lokalny klaster Kubernetes w Dockerze (kind) – jeden węzeł.
+# Port węzła 30080 (Service typu NodePort) wystawiony na hoście jako localhost:8085.
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: lab04
+nodes:
+  - role: control-plane
+    extraPortMappings:
+      - containerPort: 30080
+        hostPort: 8085
+        protocol: TCP
