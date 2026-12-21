@@ -21,6 +21,10 @@ Autor: Mykola Koval (22887)
 | `k8s/` | Namespace, ConfigMap, Deployment (RollingUpdate), Service (NodePort), Postgres, konfiguracja kind |
 | `.github/workflows/ci-cd.yml` | pipeline CI/CD |
 
+## Endpointy
+
+`/` (strona z wersją i kolorem), `/health`, `/version` (wersja, kolor, commit, instancja), `/api/notes`, `/metrics`.
+
 ## Uruchomienie lokalne
 
 ```powershell

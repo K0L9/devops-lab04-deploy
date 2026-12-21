@@ -14,7 +14,7 @@ REQUEST_COUNT = Counter(
 )
 
 
-def instance_info() -> dict:
+def instance_info() -> dict:  # używane przez / i /version
     """Informacje o tej konkretnej instancji – przydatne przy blue-green i rolling update."""
     return {
         "version": current_app.config["APP_VERSION"],
