@@ -3,6 +3,12 @@
 kind: Cluster
 apiVersion: kind.x-k8s.io/v1alpha4
 name: lab04
+# Docker Desktop (WSL2) na tym komputerze działa z cgroup v1, a kubelet od 1.35
+# domyślnie odmawia startu na cgroup v1 -> jawnie na to pozwalamy (środowisko testowe).
+kubeadmConfigPatches:
+  - |
+    kind: KubeletConfiguration
+    failCgroupV1: false
 nodes:
   - role: control-plane
     extraPortMappings:
