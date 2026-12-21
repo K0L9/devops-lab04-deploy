@@ -216,7 +216,9 @@ jobs:
             | deploy – Docker blue-green | ${{ needs.deploy-test.result }} (kolor: ${{ needs.deploy-test.outputs.color || '-' }}) |
             | deploy – Kubernetes | ${{ needs.deploy-k8s.result }} |
         run: |
-          if [[ "${{ contains(needs.*.result, 'failure') }}" == "true" ]]; then status="❌ NIEUDANE"; else status="✅ OK"; fi
+          # niepowodzenie = jakikolwiek etap "failure" albo "cancelled" ("skipped" jest OK – np. brak deployu na develop)
+          if [[ "${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}" == "true" ]]; then
+            status="❌ NIEUDANE"; else status="✅ OK"; fi
           body="$(printf '## %s – wdrożenie %s (%s)\n\nCommit: %s – %s\nAutor: %s\nPrzebieg: %s\n\n%s\n' \
             "$status" "$APP_VERSION" "${GITHUB_REF_NAME}" "${GITHUB_SHA::7}" \
             "${COMMIT_MSG%%$'\n'*}" "$GITHUB_ACTOR" \
