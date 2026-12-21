@@ -30,6 +30,8 @@ def create_app(config: dict | None = None) -> Flask:
     app.config["APP_VERSION"] = os.getenv("APP_VERSION", "1.0.0")
     # Kolor wdrożenia (blue/green) – ustawiany przez skrypt deploy; "none" poza blue-green
     app.config["APP_COLOR"] = os.getenv("APP_COLOR", "none")
+    # Commit, z którego zbudowano obraz – wiadomo dokładnie, jaki kod działa na środowisku
+    app.config["GIT_SHA"] = os.getenv("GIT_SHA", "local")[:7]
     app.config["TESTING"] = False
     if config:
         app.config.update(config)

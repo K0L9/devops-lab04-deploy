@@ -39,8 +39,9 @@ jobs:
 
       - name: Build obrazów (prod + test)
         run: |
-          docker build --target prod --build-arg APP_VERSION=$APP_VERSION -t lab04-app:$APP_VERSION .
-          docker build --target test --build-arg APP_VERSION=$APP_VERSION -t lab04-app:test .
+          ARGS="--build-arg APP_VERSION=$APP_VERSION --build-arg GIT_SHA=$GITHUB_SHA"
+          docker build --target prod $ARGS -t lab04-app:$APP_VERSION .
+          docker build --target test $ARGS -t lab04-app:test .
           docker images lab04-app
 
       - name: Zapis obrazów jako artefakt

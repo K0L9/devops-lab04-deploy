@@ -44,10 +44,12 @@ def test_metrics_endpoint(client):
 def test_version_endpoint_shows_color(monkeypatch):
     monkeypatch.setenv("APP_COLOR", "green")
     monkeypatch.setenv("APP_VERSION", "9.9.9")
+    monkeypatch.setenv("GIT_SHA", "abcdef1234567890")
     client = create_app({"TESTING": True, "APP_ENV": "test"}).test_client()
     body = client.get("/version").get_json()
     assert body["color"] == "green"
     assert body["version"] == "9.9.9"
+    assert body["commit"] == "abcdef1"          # skrócony SHA (7 znaków)
     assert body["hostname"]
 
 

@@ -19,6 +19,7 @@ def instance_info() -> dict:
     return {
         "version": current_app.config["APP_VERSION"],
         "color": current_app.config["APP_COLOR"],
+        "commit": current_app.config["GIT_SHA"],
         "app_env": current_app.config["APP_ENV"],
         "hostname": socket.gethostname(),   # nazwa kontenera / poda
     }
@@ -41,7 +42,7 @@ def index():
         "<h1>Lab04 – automatyzacja deploymentu</h1>"
         f"<p style='font-size:28px'>wersja <b>{info['version']}</b> · kolor "
         f"<b>{info['color']}</b> · środowisko <b>{info['app_env']}</b></p>"
-        f"<p>instancja: {info['hostname']}</p></body></html>"
+        f"<p>instancja: {info['hostname']} · commit {info['commit']}</p></body></html>"
     )
 
 
