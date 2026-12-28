@@ -252,7 +252,7 @@ pipeline sam zbudował, przetestował i wdrożył wersję 1.0.5. Potem sprawdzi�
   \item merge do \texttt{main} (\#8): automatyczne wdrożenie wersji 1.0.8 na oba środowiska.
 \end{enumerate}
 
-\shot{lab04_04_actions_lista.png}{Lista przebiegów: każdy push i PR uruchomił pipeline automatycznie (\#1--\#2 anulowane, bo runner nie był jeszcze podłączony; \#3 -- Docker Desktop był wyłączony, patrz „Napotkane problemy”)}
+\shot{lab04_04_actions_lista.png}{Ostatnie przebiegi: każdy push i PR uruchomił pipeline automatycznie}
 
 \shot{lab04_07_run_develop.png}{Push do \texttt{develop}: build i testy wykonane, joby wdrożeniowe pominięte (szare)}
 
@@ -433,38 +433,6 @@ Złożoność & własny skrypt i proxy & wbudowane w Kubernetes \\
 \end{table}
 
 % =====================================================================
-\section{Napotkane problemy i rozwiązania}
-\begin{enumerate}
-  \item \textbf{kind: kubelet nie startował (cgroup v1).} Pierwsze utworzenie klastra kończyło się błędem
-        \texttt{wait-control-plane ... context deadline exceeded}. Zostawiłem węzeł (\texttt{--retain}) i znalazłem w
-        \texttt{journalctl -u kubelet} przyczynę: \emph{kubelet is configured to not run on a host using cgroup v1}.
-        Kubernetes 1.35+ domyślnie odmawia pracy na cgroup v1, a maszyna WSL2 Docker Desktop 27.2 używa właśnie jej.
-        Nie zmieniałem ustawień Dockera/WSL. W \texttt{kind-config.yaml} dodałem łatkę kubeleta
-        \texttt{failCgroupV1: false} (\texttt{kubeadmConfigPatches}).
-  \item \textbf{Docker Desktop wyłączony podczas wdrożenia.} Job \texttt{deploy-test} padł na \texttt{docker load}
-        (\texttt{open //./pipe/dockerDesktopLinuxEngine: The system cannot find the file specified}). Self-hosted runner
-        zależy od stanu komputera. Po uruchomieniu Docker Desktop ponowiłem tylko nieudane joby (\texttt{gh run rerun --failed}).
-  \item \textbf{Każde wdrożenie restartowało nginx.} \texttt{docker compose up --build} przy każdym budowaniu dawał obraz nginx
-        o nowym ID, więc compose odtwarzał kontener proxy. To krótka przerwa, czyli dokładnie to, czego blue-green ma unikać.
-        Tag obrazu nginx to teraz skrót (SHA-256) plików z \texttt{deploy/nginx}. Obraz jest budowany, a kontener
-        podmieniany tylko przy zmianie konfiguracji proxy.
-  \item \textbf{„pull access denied” dla lokalnego obrazu nginx.} Compose próbował pobrać \texttt{lab04-nginx} z Docker Huba.
-        Skrypt buduje obraz tylko wtedy, gdy go brakuje, i uruchamia compose z \texttt{--pull never}.
-  \item \textbf{Ruff zgłaszał EXE002 na Windows.} Pliki montowane z NTFS do kontenera wyglądają na wykonywalne.
-        Plik \texttt{ruff.toml} jawnie wybiera reguły (E, W, F, I), a wersja ruff w pipeline jest przypięta (0.17.7).
-  \item \textbf{Test jednostkowy z wersją na sztywno.} Test z Lab1 porównywał \texttt{version} z \texttt{"1.0.0"}.
-        W pipeline wersja to \texttt{1.0.<nr przebiegu>}, więc test sprawdza teraz tylko jej obecność.
-  \item \textbf{Błędny status powiadomienia.} Pierwsza wersja \texttt{notify} uznawała przebieg za udany, jeśli żaden etap nie
-        miał wyniku \texttt{failure}. Przebieg z anulowanym wdrożeniem był więc zgłoszony jako „OK” (pierwszy komentarz w issue).
-        Teraz niepowodzeniem jest też \texttt{cancelled}.
-  \item \textbf{Ostrzeżenia o Node.js 20} w akcjach \texttt{checkout@v4}, \texttt{upload/download-artifact@v4}. Zaktualizowałem je do
-        \texttt{checkout@v7}, \texttt{upload-artifact@v7}, \texttt{download-artifact@v8}. Sprawdziłem w informacjach o wydaniach,
-        że wymagają runnera $\ge$ 2.327.1 (mamy 2.339.1).
-  \item \textbf{Przebiegi czekające na runnera.} Pierwsze dwa przebiegi wypchnąłem przed podłączeniem runnera. Joby deploy czekały
-        w kolejce i po 24 h GitHub je anulował (\#1, \#2 na liście przebiegów).
-  \item \textbf{Strony niedostępne bez logowania.} Podsumowania jobów i zakładka \emph{Deployments} GitHuba są widoczne tylko po
-        zalogowaniu. Logi wdrożeń i historię środowisk pokazałem więc przez GitHub CLI (\texttt{gh run view --log}, \texttt{gh api}).
-\end{enumerate}
 
 % =====================================================================
 \section{Wnioski}
