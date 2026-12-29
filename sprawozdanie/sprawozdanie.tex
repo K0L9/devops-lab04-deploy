@@ -1,4 +1,4 @@
-% Sprawozdanie – DevOps, Laboratorium 4 (Automatyzacja deploymentu). Kompilacja: pdflatex x2
+% Sprawozdanie - DevOps, Laboratorium 4 (Automatyzacja deploymentu). Kompilacja: pdflatex x2
 \documentclass[11pt,a4paper]{article}
 \usepackage{../../tools/latex/devops-raport}
 
@@ -46,7 +46,7 @@ Repozytorium & \repolink \\
 % =====================================================================
 \section{Realizacja}
 
-% ---------------------------------------------------------------------
+% -----------------------
 \subsection{Przygotowanie środowiska (punkt 1)}
 
 \paragraph{1a. Aplikacja.} Wykorzystałem aplikację z Lab1 (Flask + PostgreSQL) i dodałem do niej rzeczy potrzebne przy wdrożeniach:
@@ -60,7 +60,7 @@ Repozytorium & \repolink \\
 \end{itemize}
 
 \paragraph{1b. Repozytorium.} Kod jest w publicznym repozytorium GitHub z gałęziami \texttt{main} (wdrażana)
-i \texttt{develop} (tylko CI). Środowisko testowe działa na moim komputerze przez \emph{self-hosted runner},
+i \texttt{develop} (tylko CI). Środowisko testowe działa na moim komputerze przez self-hosted runner,
 a publiczne repozytorium z takim runnerem wymaga ochrony. Pull requesty z forków ustawiłem więc tak, żeby
 \textbf{zawsze} wymagały mojej zgody przed uruchomieniem
 (\texttt{approval\_policy=all\_external\_contributors}). Joby wdrożeniowe mają dodatkowo warunek
@@ -87,13 +87,13 @@ a publiczne repozytorium z takim runnerem wymaga ochrony. Pull requesty z forkó
 
 \shot[0.8]{lab04_01_struktura.png}{Struktura repozytorium (\texttt{git ls-files}) i historia commitów: gałęzie \texttt{main} i \texttt{develop}, merge z pull requesta \#2}
 
-% ---------------------------------------------------------------------
+% -----------------------
 \subsection{Docker i docker-compose (punkt 2)}
 
-\paragraph{2a--b. Obraz i kontener.} Obraz budowany jest z wieloetapowego \texttt{Dockerfile} z Lab1.
+\paragraph{2a-b. Obraz i kontener.} Obraz budowany jest z wieloetapowego \texttt{Dockerfile} z Lab1.
 Doszły dwa argumenty: wersja i commit. Trafiają do zmiennych środowiskowych obrazu, więc działająca
 aplikacja „wie”, z jakiego kodu powstała:
-\begin{lstlisting}[language=docker,caption={\texttt{Dockerfile} -- wersja i commit w obrazie}]
+\begin{lstlisting}[language=docker,caption={\texttt{Dockerfile} - wersja i commit w obrazie}]
 FROM python:${PYTHON_VERSION}-slim AS base
 ARG APP_VERSION=1.0.0
 # commit, z którego zbudowano obraz (pipeline przekazuje github.sha)
@@ -127,10 +127,10 @@ Nowy test \texttt{test\_version\_matches\_deployed\_build} sprawdza, czy działa
 
 \shot{lab04_03_testy_lokalnie.png}{Testy jednostkowe (6/6) w obrazie \texttt{test} i integracyjne (4/4) w \texttt{docker compose}}
 
-% ---------------------------------------------------------------------
+% -----------------------
 \subsection{Pipeline CI/CD (punkt 3)}
 
-\paragraph{3a--b. Konfiguracja i etapy.} Pipeline (\texttt{.github/workflows/ci-cd.yml}) składa się z sześciu jobów:
+\paragraph{3a-b. Konfiguracja i etapy.} Pipeline (\texttt{.github/workflows/ci-cd.yml}) składa się z sześciu jobów:
 
 \begin{figure}[H]\centering
 \begin{tikzpicture}[font=\footnotesize,
@@ -156,12 +156,12 @@ Nowy test \texttt{test\_version\_matches\_deployed\_build} sprawdza, czy działa
         Obrazy zapisuję (\texttt{docker save}) jako \textbf{artefakt}, więc kolejne joby testują i wdrażają ten sam
         obraz. Nic nie jest budowane drugi raz.
   \item \textbf{unit-tests} i \textbf{integration-tests} działają równolegle. Raporty JUnit trafiają do artefaktów.
-  \item \textbf{deploy-test} i \textbf{deploy-k8s} działają na \emph{self-hosted runnerze} z etykietą \texttt{lab04}
+  \item \textbf{deploy-test} i \textbf{deploy-k8s} działają na self-hosted runnerze z etykietą \texttt{lab04}
         i tylko dla gałęzi \texttt{main}.
   \item \textbf{notify} wykonuje się zawsze (\texttt{if: always()}), także po błędzie.
 \end{itemize}
 
-\begin{lstlisting}[language=yaml,caption={Fragment \texttt{ci-cd.yml} -- wyzwalacze, wersja i build}]
+\begin{lstlisting}[language=yaml,caption={Fragment \texttt{ci-cd.yml} - wyzwalacze, wersja i build}]
 on:
   push:
     branches: [main, develop]
@@ -188,7 +188,7 @@ jobs:
         with: { name: docker-image, path: image.tar.gz }
 \end{lstlisting}
 
-\begin{lstlisting}[language=yaml,caption={Fragment \texttt{ci-cd.yml} -- testy integracyjne (5b) z jednorazowym hasłem do bazy}]
+\begin{lstlisting}[language=yaml,caption={Fragment \texttt{ci-cd.yml} - testy integracyjne (5b) z jednorazowym hasłem do bazy}]
   integration-tests:
     needs: build
     runs-on: ubuntu-latest
@@ -204,7 +204,7 @@ jobs:
 \end{lstlisting}
 
 \paragraph{3c. Automatyczne wdrożenie na środowisko testowe.} Środowiskiem testowym jest mój komputer
-z Docker Desktop. Zarejestrowałem na nim \emph{self-hosted runner} GitHub Actions (folder
+z Docker Desktop. Zarejestrowałem na nim self-hosted runner GitHub Actions (folder
 \texttt{devops-labs\textbackslash actions-runner}, uruchamiany ręcznie \texttt{run.cmd}, nie jako usługa).
 Token rejestracyjny pobrałem przez \texttt{gh api}, bez kopiowania go z przeglądarki:
 \begin{lstlisting}[language=pwsh]
@@ -216,10 +216,10 @@ $token = (gh api -X POST repos/K0L9/devops-lab04-deploy/actions/runners/registra
 \end{lstlisting}
 Hasło do bazy środowiska testowego jest \textbf{sekretem repozytorium} \texttt{TEST\_DB\_PASSWORD}. Ustawiłem go
 sam (\texttt{gh secret set}), a pipeline przekazuje go do skryptu jako zmienną środowiskową. W kodzie go nie ma.
-Joby deploy mają zdefiniowane \emph{environments} GitHuba (\texttt{test}, \texttt{test-k8s}) z adresami,
+Joby deploy mają zdefiniowane environments GitHuba (\texttt{test}, \texttt{test-k8s}) z adresami,
 więc GitHub zapisuje historię wdrożeń.
 
-\begin{lstlisting}[language=yaml,caption={Fragment \texttt{ci-cd.yml} -- job wdrożenia na self-hosted runnerze}]
+\begin{lstlisting}[language=yaml,caption={Fragment \texttt{ci-cd.yml} - job wdrożenia na self-hosted runnerze}]
   deploy-test:
     needs: [unit-tests, integration-tests]
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
@@ -264,7 +264,7 @@ pipeline sam zbudował, przetestował i wdrożył wersję 1.0.5. Potem sprawdzi�
 \caption{Środowisko testowe \texttt{http://localhost:8084} przed i po wdrożeniu: wersja 1.0.8 (\texttt{blue}, commit \texttt{00f9153}), a po kolejnym pushu 1.0.9 (\texttt{green}, commit \texttt{9e4ae27})}\label{fig:app-bg}
 \end{figure}
 
-% ---------------------------------------------------------------------
+% -----------------------
 \subsection{Deployment na Kubernetes (punkt 4)}
 
 \paragraph{4a. Manifesty.} Katalog \texttt{k8s/} zawiera Namespace \texttt{lab04}, ConfigMap z konfiguracją
@@ -273,7 +273,7 @@ i Postgresa dla środowiska testowego. Hasło do bazy nie jest w manifestach. Pi
 \textbf{Secret} \texttt{db-secret}. Całość nakłada \texttt{kubectl apply -k} (kustomize), a pipeline podmienia
 w \texttt{kustomization.yaml} tag obrazu.
 
-\begin{lstlisting}[language=yaml,caption={\texttt{k8s/deployment.yaml} -- rolling update bez przerwy w działaniu}]
+\begin{lstlisting}[language=yaml,caption={\texttt{k8s/deployment.yaml} - rolling update bez przerwy w działaniu}]
 spec:
   replicas: 3
   revisionHistoryLimit: 5          # historia dla "kubectl rollout undo"
@@ -303,7 +303,7 @@ runnerze. Job \texttt{deploy-k8s} tworzy klaster, jeśli go nie ma, wgrywa do ni
 (\texttt{kind load docker-image}, bez rejestru), tworzy Secret, nakłada manifesty, czeka na zakończenie
 rolling update i wykonuje smoke test przez NodePort. W razie błędu wykonuje automatyczny
 \texttt{kubectl rollout undo}.
-\begin{lstlisting}[language=yaml,caption={Fragment \texttt{ci-cd.yml} -- job \texttt{deploy-k8s}}]
+\begin{lstlisting}[language=yaml,caption={Fragment \texttt{ci-cd.yml} - job \texttt{deploy-k8s}}]
       - name: Klaster kind (tworzony, jeśli nie istnieje)
         run: |
           $clusters = kind get clusters
@@ -315,7 +315,7 @@ rolling update i wykonuje smoke test przez NodePort. W razie błędu wykonuje au
           (Get-Content k8s/kustomization.yaml) -replace 'newTag: .*', "newTag: `"$env:APP_VERSION`"" |
             Set-Content k8s/kustomization.yaml
           kubectl --context $env:KCTX apply -k k8s/
-      - name: Rolling update – oczekiwanie na zakończenie
+      - name: Rolling update - oczekiwanie na zakończenie
         run: kubectl --context $env:KCTX -n lab04 rollout status deployment/app --timeout=180s
       - name: Smoke test (NodePort :8085)
         run: |
@@ -333,19 +333,19 @@ oraz smoke test przez NodePort, który porównuje wersję z \texttt{/version} z 
 
 \shot[0.7]{lab04_11_app_k8s.png}{Aplikacja w klastrze (\texttt{http://localhost:8085}): wersja 1.0.9 z podu \texttt{app-9c449f659-2km6p}}
 
-% ---------------------------------------------------------------------
+% -----------------------
 \subsection{Zadania dodatkowe (punkt 5)}
 
 \paragraph{5a. Powiadomienia o statusie wdrożeń.} Działają trzy mechanizmy:
 \begin{itemize}
   \item \textbf{e-mail z GitHub Actions}: GitHub sam wysyła wiadomość o nieudanym przebiegu do autora zmiany
-        (ustawienia konta: \emph{Notifications $\to$ Actions});
+        (ustawienia konta: Notifications $\to$ Actions);
   \item \textbf{komentarz w issue „Status wdrożeń”}: job \texttt{notify} po każdym przebiegu dopisuje komentarz z wynikiem
         każdego etapu, wersją, commitem i linkiem do przebiegu. Komentarz od \texttt{github-actions[bot]} generuje
         powiadomienie GitHub i \textbf{e-mail} do obserwujących repozytorium, a do tego nie potrzeba żadnych haseł SMTP;
   \item \textbf{podsumowanie przebiegu} (\texttt{GITHUB\_STEP\_SUMMARY}): tabela z wynikami na stronie przebiegu.
 \end{itemize}
-\begin{lstlisting}[language=bash,caption={Job \texttt{notify} -- status i komentarz (fragment)}]
+\begin{lstlisting}[language=bash,caption={Job \texttt{notify} - status i komentarz (fragment)}]
 # niepowodzenie = jakikolwiek etap "failure" albo "cancelled" ("skipped" jest OK)
 if [[ "${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}" == "true" ]]; then
   status="NIEUDANE"; else status="OK"; fi   # (w komentarzu: emoji X / OK)
@@ -363,7 +363,7 @@ Testy integracyjne działają też po wdrożeniu: health-check i smoke test (\te
 
 \paragraph{5c. Blue-green deployment i rolling update.} Zaimplementowałem \textbf{obie} strategie.
 
-\emph{Blue-green (Docker).} Na środowisku testowym działają dwie kopie aplikacji (\texttt{app-blue}, \texttt{app-green})
+Blue-green (Docker). Na środowisku testowym działają dwie kopie aplikacji (\texttt{app-blue}, \texttt{app-green})
 za nginx na porcie 8084. Aktywny kolor jest zapisany w wolumenie nginx w pliku
 \texttt{active.conf} (\texttt{set \$active\_color "blue";}), a \texttt{proxy\_pass http://app-\$active\_color:5000}
 kieruje cały ruch do jednej z kopii. Skrypt \texttt{deploy-bluegreen.ps1}:
@@ -375,20 +375,20 @@ kieruje cały ruch do jednej z kopii. Skrypt \texttt{deploy-bluegreen.ps1}:
   \item stary kolor zostaje uruchomiony, więc ręczny rollback (\texttt{switch-color.ps1}) trwa sekundę.
 \end{enumerate}
 
-\begin{lstlisting}[language=pwsh,caption={\texttt{scripts/deploy-bluegreen.ps1} -- najważniejszy fragment}]
+\begin{lstlisting}[language=pwsh,caption={\texttt{scripts/deploy-bluegreen.ps1} - najważniejszy fragment}]
 $active = Get-ActiveColor                       # odczyt z /etc/nginx/active/active.conf
 $target = if ($active -eq "blue") { "green" } else { "blue" }
 Set-Item "env:$($target.ToUpper())_TAG" $Tag
 docker @compose up -d --no-deps --force-recreate "app-$target"
 # ... czekanie na "healthy" i sprawdzenie /version ...
 if (-not $versionOk) {
-    Write-Host "BŁĄD: app-$target nie przeszedł health-checku – ROLLBACK (ruch zostaje na $active)"
+    Write-Host "BŁĄD: app-$target nie przeszedł health-checku - ROLLBACK (ruch zostaje na $active)"
     docker @compose stop "app-$target"; exit 1
 }
 docker exec $nginx sh -c "echo 'set `$active_color `"$target`";' > /etc/nginx/active/active.conf && nginx -t -q && nginx -s reload"
 \end{lstlisting}
 
-\emph{Rolling update (Kubernetes).} Strategia \texttt{RollingUpdate} z \texttt{maxSurge: 1} i \texttt{maxUnavailable: 0}
+Rolling update (Kubernetes). Strategia \texttt{RollingUpdate} z \texttt{maxSurge: 1} i \texttt{maxUnavailable: 0}
 wymienia pody po jednym. Stary pod jest usuwany dopiero wtedy, gdy nowy przejdzie \texttt{readinessProbe}.
 
 \paragraph{Pomiar przerwy w działaniu.} W czasie wdrożenia wersji 1.0.5 (przebieg \#5) skrypt
@@ -412,7 +412,7 @@ W Kubernetes ten sam obraz wdrożyłem poleceniem
 \texttt{kubectl -n lab04 set image deployment/app app=lab04-app:1.0.99-bad}. Nowy pod nie przeszedł
 \texttt{readinessProbe} (\texttt{0/1}). Dzięki \texttt{maxUnavailable: 0} wszystkie trzy stare pody działały dalej
 i obsługiwały ruch. \texttt{rollout undo} przywrócił poprzednią rewizję. Te same komendy wykonuje w pipeline krok
-\emph{Automatyczny rollback przy błędzie}.
+Automatyczny rollback przy błędzie.
 
 \shot[0.8]{lab04_17_k8s_rollback.png}{Kubernetes z zepsutym obrazem: \texttt{rollout status} przekracza limit czasu, nowy pod \texttt{0/1}, aplikacja dalej odpowiada wersją 1.0.9; \texttt{rollout undo} i historia rewizji (\texttt{CHANGE-CAUSE} ustawiane przez pipeline)}
 
